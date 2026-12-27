@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Volo.Abp;
 using Volo.Abp.Autofac;
 using Volo.Abp.BackgroundJobs;
@@ -51,5 +52,7 @@ public class PubSubTestModule : AbpModule
 
         // Register test job handlers
         context.Services.AddTransient<TestJobHandler>();
+
+        context.Services.AddSingleton<ILoggerProvider>(CapturedLogs.Provider);
     }
 }

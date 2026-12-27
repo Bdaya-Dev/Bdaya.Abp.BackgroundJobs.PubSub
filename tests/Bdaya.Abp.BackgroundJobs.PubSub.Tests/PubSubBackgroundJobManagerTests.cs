@@ -1,4 +1,7 @@
+using Google.Cloud.PubSub.V1;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Shouldly;
 using Volo.Abp;
 using Volo.Abp.BackgroundJobs;
@@ -326,6 +329,56 @@ public class PubSubBackgroundJobManagerTests(PubSubEmulatorFixture fixture) : IC
             "the immediate consumer must still deliver after the delayed one failed to start -- "
                 + "otherwise the catch is not degrading, it is hiding a total failure.");
         DegradedDelayedJobHandler.ProcessedJobs.First().Payload.ShouldBe("immediate-survives");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Should_Log_An_Error_When_A_Running_Subscriber_Fails(bool delayed)
+    {
+        var jobManager = _scope!.ServiceProvider.GetRequiredService<IPubSubBackgroundJobManager>();
+        var connectionPool = _scope!.ServiceProvider.GetRequiredService<IPubSubConnectionPool>();
+        var queue = _scope!
+            .ServiceProvider.GetRequiredService<IOptions<AbpPubSubBackgroundJobOptions>>()
+            .Value.GetOrCreateJobQueue<DeletedSubscriptionJobArgs>();
+
+        await jobManager.StartProcessingAsync<DeletedSubscriptionJobArgs>();
+        CapturedLogs.Entries.Clear();
+
+        // Deleting the subscription under a running subscriber is an error the client can't retry.
+        var subscriptionName = SubscriptionName.FromProjectSubscription(
+            _fixture.ProjectId,
+            delayed ? queue.DelayedSubscriptionName! : queue.SubscriptionName
+        );
+        var subscriberApi = await connectionPool.GetSubscriberAsync();
+        await subscriberApi.DeleteSubscriptionAsync(subscriptionName);
+
+        bool IsExpected((LogLevel Level, string Message, Exception? Exception) entry) =>
+            entry.Level == LogLevel.Error
+            && entry.Exception != null
+            && entry.Message.Contains($"{subscriptionName} ")
+            && entry.Message.Contains(nameof(DeletedSubscriptionJobArgs));
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (!CapturedLogs.Entries.Any(IsExpected) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        CapturedLogs.Entries.Count(IsExpected).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Should_Not_Log_An_Error_When_Stopped_Normally()
+    {
+        var jobManager = _scope!.ServiceProvider.GetRequiredService<PubSubBackgroundJobManager>();
+        await jobManager.StartProcessingAsync<TestJobArgs>();
+        CapturedLogs.Entries.Clear();
+
+        await jobManager.StopAsync();
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+
+        CapturedLogs.Entries.ShouldNotContain(entry => entry.Level >= LogLevel.Warning);
     }
 
     [Fact]

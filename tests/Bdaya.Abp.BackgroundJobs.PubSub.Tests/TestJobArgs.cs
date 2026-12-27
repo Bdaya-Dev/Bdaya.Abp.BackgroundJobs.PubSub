@@ -54,6 +54,15 @@ public class DegradedDelayedJobArgs
 }
 
 /// <summary>
+/// Test job arguments for the test that deletes a subscription while it is being consumed.
+/// A separate type, so no other test shares the deleted subscription.
+/// </summary>
+public class DeletedSubscriptionJobArgs
+{
+    public string Payload { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// Test job arguments for priority testing.
 /// </summary>
 public class PriorityJobArgs
