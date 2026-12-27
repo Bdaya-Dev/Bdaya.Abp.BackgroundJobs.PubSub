@@ -1,3 +1,9 @@
+## [2.1.2](https://github.com/Bdaya-Dev/Bdaya.Abp.BackgroundJobs.PubSub/compare/v2.1.1...v2.1.2) (2026-12-27)
+
+### Bug Fixes
+
+* log an error when a running subscriber fails ([27fab69](https://github.com/Bdaya-Dev/Bdaya.Abp.BackgroundJobs.PubSub/commit/27fab6986dcda168197f23ea5c8059d523ad6c10))
+
 ## [2.1.1](https://github.com/Bdaya-Dev/Bdaya.Abp.BackgroundJobs.PubSub/compare/v2.1.0...v2.1.1) (2026-08-18)
 
 
