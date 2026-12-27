@@ -625,14 +625,47 @@ public class PubSubBackgroundJobManager : IPubSubBackgroundJobManager, ISingleto
         var subscriberClient = await builder.BuildAsync();
 
         // Start processing messages in the background
-        _ = subscriberClient.StartAsync(
+        var processing = subscriberClient.StartAsync(
             async (message, cancellationToken) =>
             {
                 return await ProcessJobMessageAsync<TArgs>(message, queueConfig, cancellationToken);
             }
         );
+        _ = LogSubscriberFailureAsync(processing, subscriptionName, typeof(TArgs));
 
         return subscriberClient;
+    }
+
+    /// <summary>
+    /// Logs an error if <paramref name="processing"/>, the task returned by
+    /// <see cref="SubscriberClient.StartAsync(Func{PubsubMessage, CancellationToken, Task{SubscriberClient.Reply}})"/>,
+    /// faults. The client retries transient errors itself, so a fault means it has stopped for good,
+    /// for example because the subscription was deleted or access to it was revoked.
+    /// </summary>
+    protected virtual async Task LogSubscriberFailureAsync(
+        Task processing,
+        SubscriptionName subscriptionName,
+        System.Type argsType
+    )
+    {
+        try
+        {
+            await processing;
+        }
+        catch (OperationCanceledException)
+        {
+            // The subscriber was stopped before it finished its outstanding messages.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "The subscriber for {SubscriptionName} stopped because of an error. "
+                    + "{JobType} jobs from it will not run until the application is restarted.",
+                subscriptionName.ToString(),
+                argsType.Name
+            );
+        }
     }
 
     protected virtual async Task<SubscriberClient.Reply> ProcessJobMessageAsync<TArgs>(
